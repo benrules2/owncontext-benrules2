@@ -4,7 +4,7 @@ import { ConfigurationError, isAllowedIdentity, loadConfig, tierFor, WRITE_SCOPE
 import { GitHubRepository, KnowledgeError } from './github';
 import { recent } from './read-log';
 
-/** Below the registered /callback, which GitHub accepts without a second OAuth App. */
+/** Must be registered in the GitHub OAuth App next to /callback: GitHub matches callback URLs exactly. */
 const CALLBACK = '/callback/owner';
 const LOGIN_COOKIE = '__Host-owncontext-login';
 const SESSION_COOKIE = '__Host-owncontext-owner';

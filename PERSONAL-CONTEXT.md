@@ -23,7 +23,8 @@ that is already reachable through something like a Cloudflare Tunnel. No Workers
 
 1. Create a private notes repository and copy the contents of `templates/knowledge` into it.
 2. Create a [GitHub OAuth App](https://github.com/settings/applications/new) with your public address as the
-   homepage and `https://YOUR-ADDRESS/callback` as the callback.
+   homepage and two callback URLs: `https://YOUR-ADDRESS/callback` for connecting AIs, and
+   `https://YOUR-ADDRESS/callback/owner` for the owner page. GitHub matches each one exactly.
 3. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the notes repository
    only, with Contents: read and write.
 4. `cp .env.example .env`, fill it in, then `chmod 600 .env`, `npm ci` and `npm run serve`.
@@ -56,6 +57,9 @@ cannot get through it, and this server does its own sign-in.
 `/owner` (sign in with the owner's GitHub account) lists the connected AIs, what each one read, searched for
 or was refused, and a Disconnect button. If a read cannot be logged, the AI does not get the note.
 Entries hold note paths and search words, not note text, and expire after 90 days.
+
+This page needs its own callback URL, `/callback/owner`, in the GitHub OAuth App. That applies on Cloudflare Workers
+too, where the quickstart lists only `/callback`.
 
 ## Limits
 
