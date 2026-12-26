@@ -16,6 +16,23 @@ npm run local -- --notes ~/my-notes # or your own folder, laid out like template
 It prints the command that connects Claude Code and the address of the owner page. Your files are only
 read: edits, connections and the log live in memory and are lost when it stops.
 
+## Run it for real on your own machine
+
+`npm run serve` runs the same server with real GitHub sign-in and your real notes repository, for a machine
+that is already reachable through something like a Cloudflare Tunnel. No Workers deployment is needed.
+
+1. Create a private notes repository and copy the contents of `templates/knowledge` into it.
+2. Create a [GitHub OAuth App](https://github.com/settings/applications/new) with your public address as the
+   homepage and `https://YOUR-ADDRESS/callback` as the callback.
+3. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for the notes repository
+   only, with Contents: read and write.
+4. `cp .env.example .env`, fill it in, then `chmod 600 .env`, `npm ci` and `npm run serve`.
+5. Route your public address to `http://localhost:8788`, passing the original Host header (cloudflared does).
+
+The server listens on `127.0.0.1` only. Connections and the read log are kept in `.owncontext/server/`, which
+Git ignores. Do not put a login wall such as Cloudflare Access in front of the whole address: AI services
+cannot get through it, and this server does its own sign-in.
+
 ## Trust tiers
 
 `access.yaml` in the notes repository puts each note or folder in a tier. Start from
@@ -47,6 +64,6 @@ Entries hold note paths and search words, not note text, and expire after 90 day
 - An AI allowed to write can copy what it knows into a lower tier. Grant write access sparingly.
 - `sealed` means "not served". The file is not encrypted.
 - An AI can tell that something in the notes changed, because the version number covers the whole repository.
-- Each tool call writes one log entry to Workers KV. Check that against your Cloudflare plan's daily write limit:
+- On Cloudflare Workers, each tool call writes one log entry to Workers KV. Check that against your Cloudflare plan's daily write limit:
   once it runs out, reads stop.
 - The Chinese documentation does not cover these changes yet.

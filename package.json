@@ -28,6 +28,7 @@
     "typecheck": "tsc --noEmit",
     "demo": "node scripts/demo.mjs",
     "local": "node scripts/local.mjs",
+    "serve": "node scripts/serve.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/doctor.mjs",
