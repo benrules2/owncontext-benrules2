@@ -101,7 +101,7 @@ export async function main(root: string, args: string[] = process.argv.slice(2))
   if (args.includes('--help') || args.includes('--dry-run')) {
     console.log('Doctor checks configuration, build freshness, OAuth read access and repository reachability.');
     console.log('Set OWNCONTEXT_URL (origin) and OWNCONTEXT_ACCESS_TOKEN (Worker OAuth token, never a GitHub token). Without setup state, also set OWNCONTEXT_BUILD_ID to the expected deployment fingerprint.');
-    console.log('--acceptance explicitly writes a unique synthetic note and verifies correction and conflict rejection. It requires write consent and leaves Git history intact.');
+    console.log('--acceptance explicitly writes a unique synthetic note and verifies correction and conflict rejection. It requires write consent and the private tier, and leaves Git history intact.');
     console.log('Preview only; no requests or writes performed.'); return;
   }
   const saved = await readJson<SetupState>(join(root, '.owncontext/setup.json'));

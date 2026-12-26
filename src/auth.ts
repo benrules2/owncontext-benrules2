@@ -5,7 +5,7 @@ import {
   type ConsentDescription,
   type OAuthHelpers,
 } from '@cloudflare/workers-oauth-provider';
-import { AUTH_SCOPES, READ_ONLY_SCOPES, WRITE_SCOPE, ConfigurationError, isAllowedIdentity, loadConfig, type AuthProps, type Env } from './env';
+import { READ_ONLY_SCOPES, TIERS, WRITE_SCOPE, ConfigurationError, isAllowedIdentity, loadConfig, scopesFor, type AuthProps, type Env, type Tier } from './env';
 
 const GITHUB_AUTH_URL = 'https://github.com/login/oauth/authorize';
 const GITHUB_TOKEN_URL = 'https://github.com/login/oauth/access_token';
@@ -14,9 +14,22 @@ const GITHUB_USER_URL = 'https://api.github.com/user';
 interface UpstreamState {
   verifier: string;
   redirectUri: string;
+  label?: string;
 }
 
-class UpstreamError extends Error {}
+const MAX_LABEL = 60;
+/** Names come from the client or a form, so drop control characters and keep them short. */
+function connectionLabel(value: string): string {
+  return [...value].filter(char => !/\p{C}/u.test(char)).join('').trim().slice(0, MAX_LABEL) || 'Unnamed client';
+}
+
+const TIER_CHOICES: Record<Tier, string> = {
+  open: 'Open: only notes you marked open',
+  personal: 'Personal: open and personal notes',
+  private: 'Private: everything except sealed notes',
+};
+
+export class UpstreamError extends Error {}
 
 export async function limitRequestBody(request: Request, maxBytes: number): Promise<Request | Response> {
   if (!request.body) return request;
@@ -48,7 +61,7 @@ export async function limitRequestBody(request: Request, maxBytes: number): Prom
   return new Request(request, { body });
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
@@ -66,17 +79,20 @@ export function consentPage(details: ConsentDescription, handle: string, env: En
 <body><main><h1>Connect ${name} to OwnContext?</h1>
 <p>${publisher} Access will be returned to <strong>${escapeHtml(details.redirectHost)}</strong>.</p>
 ${localWarning}
-<p><strong>Read-only by default.</strong> This client can read your personal knowledge in your private repository, and keep its connection while you use it.</p>
+<p><strong>Read-only by default.</strong> This client can read the notes in the tier you choose below, and keep its connection while you use it.</p>
 <p>Permissions: ${READ_ONLY_SCOPES.map(escapeHtml).join(', ')}. Only the owner's configured GitHub account can connect. GitHub sign-in requests no repository permissions.</p>
 <p>Writing is separate and optional. To enable writes later, reconnect and explicitly grant ${WRITE_SCOPE}. Without it, all write tools are blocked by the server.</p>
 <p>Optional tools enabled: ${escapeHtml(config.repository.enabledTools?.join(', ') || 'none')}. Save only information you choose; stored text remains in your private Git history.</p>
 <form action="/authorize" method="post"><input type="hidden" name="handle" value="${escapeHtml(handle)}">
+<p><label>Name for this AI in your read log <input name="label" maxlength="${MAX_LABEL}" value="${escapeHtml(connectionLabel(details.clientName))}"></label></p>
+<p><label>What it may read <select name="tier">${TIERS.map(tier => `<option value="${tier}">${TIER_CHOICES[tier]}</option>`).join('')}</select></label></p>
+<p>Sealed notes are never shared. Everything this AI reads is listed on your owner page, where you can also disconnect it.</p>
 <p><label><input type="checkbox" name="grant_write" value="yes">Also grant ${WRITE_SCOPE}: allow this client to add and correct notes and use enabled capture or logging tools. Saved content remains in Git history.</label></p>
 <button type="submit" name="decision" value="approve">Confirm selected permissions and sign in with GitHub</button>
 <button type="submit" name="decision" value="deny">Deny</button></form></main></body></html>`;
 }
 
-function localError(message: string, status: number, headers?: Headers): Response {
+export function localError(message: string, status: number, headers?: Headers): Response {
   const resultHeaders = new Headers(headers);
   resultHeaders.set('Content-Type', 'text/plain; charset=utf-8');
   resultHeaders.set('Cache-Control', 'no-store');
@@ -91,6 +107,19 @@ async function challengeFor(verifier: string): Promise<string> {
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
+}
+
+export async function authorizeUrl(env: Env, redirectUri: string, state: string, verifier: string): Promise<string> {
+  const url = new URL(GITHUB_AUTH_URL);
+  url.search = new URLSearchParams({
+    client_id: env.GITHUB_CLIENT_ID,
+    redirect_uri: redirectUri,
+    scope: '',
+    state,
+    code_challenge: await challengeFor(verifier),
+    code_challenge_method: 'S256',
+  }).toString();
+  return url.href;
 }
 
 async function startUpstream(request: Request, env: Env, oauth: OAuthHelpers): Promise<Response> {
@@ -108,24 +137,18 @@ async function startUpstream(request: Request, env: Env, oauth: OAuthHelpers): P
     const denied = await oauth.denyConsent(request, handle);
     return new Response(null, { status: 302, headers: denied.headers });
   }
-  const scope = form.get('grant_write') === 'yes' ? AUTH_SCOPES : READ_ONLY_SCOPES;
+  const tier = form.get('tier') ?? 'open';
+  if (!TIERS.includes(tier as Tier)) return localError('Invalid authorization form. Start the connection again.', 400);
+  const scope = scopesFor(tier as Tier, form.get('grant_write') === 'yes');
+  const label = connectionLabel(String(form.get('label') ?? ''));
   const approved = await oauth.approveConsent(request, handle, { scope });
   const verifier = crypto.randomUUID() + crypto.randomUUID();
   const redirectUri = new URL('/callback', request.url).href;
   const { state, headers } = await oauth.beginUpstream(approved.request, {
-    data: { verifier, redirectUri },
+    data: { verifier, redirectUri, label } satisfies UpstreamState,
     headers: approved.headers,
   });
-  const url = new URL(GITHUB_AUTH_URL);
-  url.search = new URLSearchParams({
-    client_id: env.GITHUB_CLIENT_ID,
-    redirect_uri: redirectUri,
-    scope: '',
-    state,
-    code_challenge: await challengeFor(verifier),
-    code_challenge_method: 'S256',
-  }).toString();
-  headers.set('Location', url.href);
+  headers.set('Location', await authorizeUrl(env, redirectUri, state, verifier));
   return new Response(null, { status: 302, headers });
 }
 
@@ -150,7 +173,7 @@ async function githubJson(url: string, init: RequestInit, stage: 'token' | 'iden
   return value as Record<string, unknown>;
 }
 
-async function githubIdentity(code: string, state: UpstreamState, env: Env): Promise<AuthProps> {
+export async function githubIdentity(code: string, state: Pick<UpstreamState, 'verifier' | 'redirectUri'>, env: Env): Promise<AuthProps> {
   const token = await githubJson(GITHUB_TOKEN_URL, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'owncontext' },
@@ -203,12 +226,13 @@ async function finishUpstream(request: Request, env: Env, oauth: OAuthHelpers): 
   if (!isAllowedIdentity(identity, env)) {
     return localError('This GitHub account is not allowed to connect.', 403, resumed.headers);
   }
+  const label = resumed.data.label ?? 'Unnamed client';
   const result = await oauth.completeAuthorization({
     request: resumed.request,
     userId: identity.githubId,
-    metadata: { label: 'OwnContext' },
+    metadata: { label },
     scope: resumed.request.scope,
-    props: identity,
+    props: { ...identity, label },
   });
   resumed.headers.set('Location', result.redirectTo);
   return new Response(null, { status: 302, headers: resumed.headers });

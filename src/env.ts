@@ -21,18 +21,38 @@ export interface Env {
 export interface AuthProps {
   githubId: string;
   githubLogin: string;
+  /** The owner's name for this connection, shown in the read log. */
+  label?: string;
 }
 
 export const READ_SCOPE = 'owncontext:read';
 export const WRITE_SCOPE = 'owncontext:write';
 export const READ_ONLY_SCOPES = [READ_SCOPE, 'offline_access'];
-export const AUTH_SCOPES = [READ_SCOPE, WRITE_SCOPE, 'offline_access'];
+/** Trust tiers a client can be granted, lowest first. Each one includes those before it. */
+export const TIERS = ['open', 'personal', 'private'] as const;
+export type Tier = typeof TIERS[number];
+/** Plain read access covers the open tier; each higher tier is a separate OAuth scope. */
+export const TIER_SCOPES = { personal: 'owncontext:read:personal', private: 'owncontext:read:private' } as const;
+export const AUTH_SCOPES = [READ_SCOPE, WRITE_SCOPE, TIER_SCOPES.personal, TIER_SCOPES.private, 'offline_access'];
+
+export function scopesFor(tier: Tier, write: boolean): string[] {
+  return [READ_SCOPE, ...(tier === 'open' ? [] : [TIER_SCOPES.personal]), ...(tier === 'private' ? [TIER_SCOPES.private] : []),
+    ...(write ? [WRITE_SCOPE] : []), 'offline_access'];
+}
+
+export function tierFor(scopes: readonly string[]): Tier {
+  if (scopes.includes(TIER_SCOPES.private)) return 'private';
+  return scopes.includes(TIER_SCOPES.personal) ? 'personal' : 'open';
+}
+
 export const OPTIONAL_TOOLS = ['capture_conversation', 'log_meal', 'log_decision'] as const;
 export type OptionalTool = typeof OPTIONAL_TOOLS[number];
 export type Locale = 'en' | 'zh';
 export interface RepositoryOptions {
   enabledTools?: readonly OptionalTool[];
   committer?: { name: string; email: string };
+  /** The highest tier this caller may see. Defaults to the lowest. */
+  tier?: Tier;
 }
 
 export class ConfigurationError extends Error {

@@ -8,7 +8,7 @@
 | --- | --- |
 | MCP client and its model provider | Requests, selected snippets, and returned context; retention follows that client's settings and terms |
 | Your Cloudflare Worker | Decrypted tool requests and note contents while processing; GitHub repository token and OAuth App secret as Worker secrets |
-| Workers KV | OAuth client registrations, grants, token records, and authorization-flow state managed by the OAuth provider library |
+| Workers KV | OAuth client registrations, grants, token records, and authorization-flow state managed by the OAuth provider library; the owner's read log |
 | Your private GitHub repository | Notes, optional raw snippets/logs, source references, commit metadata, and earlier revisions |
 | Your local checkout | Setup targets and deployment fingerprints under ignored `.owncontext/`; CLI caches/logs under `.cache/` when run by setup |
 
@@ -38,7 +38,7 @@ For retries, preserve `source`, `conversation_id`, `batch_id`, `captured_at`, an
 
 ## Logs and retention
 
-Application tool logs contain only tool name and status code. Both shipped Worker configurations disable observability by default. Dependency, hosting, access, and CLI logs may contain additional request or account metadata; inspect your own settings before enabling or sharing logs. The release scanner does not inspect ignored local deployment state or caches unless they have been added to Git.
+The owner's read log records each tool call for 90 days: time, connection name and ID, tier, tool, status, note paths and search words. It never holds note text. Only the owner can see it, at `/owner`. Application console logs contain only tool name and status code. Both shipped Worker configurations disable observability by default. Dependency, hosting, access, and CLI logs may contain additional request or account metadata; inspect your own settings before enabling or sharing logs. The release scanner does not inspect ignored local deployment state or caches unless they have been added to Git.
 
 The release scanner ships generic checks only. To check project-specific identifiers, supply `OWNCONTEXT_PRIVATE_MARKERS` as a JSON array of non-empty strings through a private local environment or CI secret. Matching filenames are redacted; malformed configuration fails the check. Keep the list and its hashes out of published source.
 

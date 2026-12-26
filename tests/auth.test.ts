@@ -130,7 +130,7 @@ describe('OAuth authorization', () => {
     expect(credentials.scope.split(' ')).toEqual(READ_ONLY_SCOPES);
     expect(credentials.refresh_token).toBeTruthy();
     const api = await f.send(new Request(`${ORIGIN}/mcp`, { headers: { Authorization: `Bearer ${credentials.access_token}` } }));
-    expect(await api.json()).toEqual({ githubId: '12345678', githubLogin: 'sample-user' });
+    expect(await api.json()).toEqual({ githubId: '12345678', githubLogin: 'sample-user', label: 'Unnamed client' });
     expect([...f.kv.records.values()].join('')).not.toContain('identity-token');
     const refreshed = await f.send(new Request(`${ORIGIN}/oauth/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', client_id: auth.clientId, refresh_token: credentials.refresh_token, resource: `${ORIGIN}/mcp` }) }));
     expect(refreshed.status).toBe(200);

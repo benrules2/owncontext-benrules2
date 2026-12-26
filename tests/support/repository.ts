@@ -1,6 +1,6 @@
 import { GitHubRepository } from '../../src/github';
 import { KnowledgeService, note } from '../../src/knowledge';
-import { OPTIONAL_TOOLS, type OptionalTool } from '../../src/env';
+import { OPTIONAL_TOOLS, type OptionalTool, type Tier } from '../../src/env';
 
 export class RepositoryFixture {
   constructor(readonly owner = 'sample-user', readonly repo = 'sample-notes') {}
@@ -44,10 +44,11 @@ export class RepositoryFixture {
     throw new Error(`Unexpected test endpoint: ${suffix}`);
   };
 
-  service(enabledTools: readonly OptionalTool[] = OPTIONAL_TOOLS, timeZone = 'Asia/Singapore') {
-    return new KnowledgeService(new GitHubRepository('fixture-token', this.owner, this.repo, this.fetch, { enabledTools }), { timeZone });
+  service(enabledTools: readonly OptionalTool[] = OPTIONAL_TOOLS, timeZone = 'Asia/Singapore', tier: Tier = 'private') {
+    return new KnowledgeService(new GitHubRepository('fixture-token', this.owner, this.repo, this.fetch, { enabledTools, tier }), { timeZone });
   }
   seedContext() {
+    this.set('access.yaml', 'version: 1\ndefault: open\n');
     this.set('AGENTS.md', '# 规则\nSave only user-selected information。');
     for (const name of ['profile', 'preferences', 'values'])
       this.set(`me/${name}.md`, note({ name, description: `${name}说明` }, '- [stated] 已提供的资料。', '2026-10-12'));

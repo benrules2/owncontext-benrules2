@@ -4,6 +4,8 @@
 
 OwnContext lets developers who use multiple AI clients read and correct shared Markdown notes in a private GitHub repository through a single-user, self-hosted MCP server.
 
+**This copy is modified:** it adds trust tiers, a grant per AI and a read log. See [PERSONAL-CONTEXT.md](PERSONAL-CONTEXT.md).
+
 **Preview:** the local demo and live deployment, OAuth and MCP SDK checks pass; acceptance inside Claude Code and claude.ai is still pending.
 
 <img src="docs/assets/demo.gif" alt="Synthetic local demo: save a preference, read and correct its Markdown, then reject a stale-SHA write." width="760">
@@ -74,7 +76,7 @@ MCP client → your Cloudflare Worker → your private GitHub repository
 
 GitHub sign-in identifies the one allowed account. A separate fine-grained token gives the Worker repository access. Notes, corrections, and optional selected snippets remain in private Git history. Cloudflare processes requests; GitHub stores the files; a connected AI client can send returned context to its model provider under that provider's terms.
 
-OwnContext makes no model calls and has no analytics service or automatic capture hook. Tool logs contain the tool name and status, not note bodies. Provider and CLI logging have their own controls. There is no application-level end-to-end encryption or automatic redaction. [Privacy and data flow](docs/en/privacy-and-data-flow.md).
+OwnContext makes no model calls and has no analytics service or automatic capture hook. Console logs contain the tool name and status. The owner's read log, kept in Workers KV for 90 days, also holds the connection, note paths and search words, never note bodies. Provider and CLI logging have their own controls. There is no application-level end-to-end encryption or automatic redaction. [Privacy and data flow](docs/en/privacy-and-data-flow.md).
 
 ## Tools
 
@@ -90,7 +92,7 @@ The software is free under Apache-2.0. You supply your own GitHub and Cloudflare
 
 ## Limits and non-goals
 
-- One allowed GitHub identity and one private repository; no team accounts or per-folder OAuth scopes.
+- One allowed GitHub identity and one private repository; no team accounts. Folders and files can be put in [trust tiers](PERSONAL-CONTEXT.md).
 - Plain UTF-8 text, at most 200 KiB per readable file; keyword substring search, not semantic or vector search.
 - GitHub API latency and quotas apply. Search is paginated; a page with no matches can still have a continuation cursor.
 - Sources and `stated`/`inferred` labels require client judgment. Corrections are client-authored; there is no automatic truth resolution.

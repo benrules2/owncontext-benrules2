@@ -1,7 +1,8 @@
 import OAuthProvider, { OAuthError, insufficientScope, type OAuthResourceAuth } from '@cloudflare/workers-oauth-provider';
 import { createMcpHandler } from 'agents/mcp/server';
 import { handleAuthorization, limitRequestBody } from './auth';
-import { READ_SCOPE, AUTH_SCOPES, ConfigurationError, isAllowedIdentity, loadConfig, type Env } from './env';
+import { READ_SCOPE, AUTH_SCOPES, ConfigurationError, isAllowedIdentity, loadConfig, type AuthProps, type Env } from './env';
+import { handleOwner, isOwnerPath } from './owner';
 import { createServer } from './tools';
 
 export default {
@@ -33,10 +34,12 @@ export default {
           if (!auth.scope.includes(READ_SCOPE)) return insufficientScope(auth, [READ_SCOPE]);
           const bounded = apiRequest.method === 'POST' ? await limitRequestBody(apiRequest, 1024 * 1024) : apiRequest;
           if (bounded instanceof Response) return bounded;
-          return createMcpHandler(() => createServer(apiEnv, auth.scope), { route: '/mcp' })(bounded, apiEnv, apiContext);
+          return createMcpHandler(() => createServer(apiEnv, auth.scope,
+            { clientId: auth.clientId ?? 'unknown', label: (apiContext.props as AuthProps).label ?? 'Unnamed client' }), { route: '/mcp' })(bounded, apiEnv, apiContext);
         },
       },
-      defaultHandler: { fetch: handleAuthorization },
+      defaultHandler: { fetch: (incoming, incomingEnv) =>
+        isOwnerPath(new URL(incoming.url).pathname) ? handleOwner(incoming, incomingEnv) : handleAuthorization(incoming, incomingEnv) },
       authorizeEndpoint: '/authorize',
       tokenEndpoint: '/oauth/token',
       clientRegistrationEndpoint: '/oauth/register',

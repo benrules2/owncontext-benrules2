@@ -50,7 +50,7 @@ export class MemoryGitHub {
   };
   client(): ToolClient {
     return { call: async (name, args) => {
-      const service = new KnowledgeService(new GitHubRepository('synthetic-demo', 'sample-user', 'sample-notes', this.fetch));
+      const service = new KnowledgeService(new GitHubRepository('synthetic-demo', 'sample-user', 'sample-notes', this.fetch, { tier: 'private' }));
       try {
         if (name === 'remember') return { ...await service.remember(args as Parameters<KnowledgeService['remember']>[0]) };
         if (name === 'read') return { ...await service.read(String(args.path)) };

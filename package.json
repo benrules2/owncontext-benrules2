@@ -14,6 +14,7 @@
     "CODE_OF_CONDUCT.md",
     "SECURITY.md",
     "NOTICE",
+    "PERSONAL-CONTEXT.md",
     "wrangler.jsonc"
   ],
   "engines": {
@@ -26,6 +27,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "demo": "node scripts/demo.mjs",
+    "local": "node scripts/local.mjs",
     "benchmark": "node scripts/benchmark.mjs",
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/doctor.mjs",

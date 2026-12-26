@@ -83,7 +83,7 @@ describe('configured repository boundaries', () => {
   it('uses a configured committer instead of a built-in identity', async () => {
     const fixture = new RepositoryFixture();
     const repository = new GitHubRepository('fixture-token', fixture.owner, fixture.repo, fixture.fetch,
-      { committer: { name: 'Sample Writer', email: 'writer@example.invalid' } });
+      { tier: 'private', committer: { name: 'Sample Writer', email: 'writer@example.invalid' } });
     await repository.put('topics/example.md', 'Synthetic', undefined, 'note: example');
     const body = JSON.parse(String(fixture.requests.at(-1)!.init!.body));
     expect(body.committer).toEqual({ name: 'Sample Writer', email: 'writer@example.invalid' });

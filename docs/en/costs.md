@@ -47,7 +47,7 @@ Sources: [KV pricing][kv-pricing] and [KV limits][kv-limits], read 2026-10-25. P
 
 Free operation allowances reset at 00:00 UTC. Operations exceeding a category's allowance fail. Both plans limit writes to the same key to one per second and values to 25 MiB. OwnContext's 200 KiB note limit applies to GitHub files, independently of KV.
 
-OAuth authentication reads KV. Registration, consent, token issuance/refresh, and revocation also use KV; their operation counts depend on the client flow and the pinned OAuth provider library. Repeated connections and token refreshes therefore need a separate allowance from note activity. Monitor these meters in your Cloudflare account rather than treating one note write as one KV write.
+OAuth authentication reads KV. Every tool call also writes one read-log entry to KV, and opening the owner page lists and reads up to 50 of them. When the write allowance runs out, reads are refused rather than left unlogged. Registration, consent, token issuance/refresh, and revocation also use KV; their operation counts depend on the client flow and the pinned OAuth provider library. Repeated connections and token refreshes therefore need a separate allowance from note activity. Monitor these meters in your Cloudflare account rather than treating one note write as one KV write.
 
 ## GitHub limits and calls per operation
 

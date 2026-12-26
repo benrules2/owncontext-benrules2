@@ -17,7 +17,7 @@ export async function benchmark(fileCount: number, samples = SAMPLES, warmups = 
   const repository = new MemoryGitHub(seed);
   let requests = 0;
   const fetch: typeof globalThis.fetch = (input, init) => { requests++; return repository.fetch(input, init); };
-  const service = () => new KnowledgeService(new GitHubRepository('synthetic-demo', 'sample-user', 'sample-notes', fetch));
+  const service = () => new KnowledgeService(new GitHubRepository('synthetic-demo', 'sample-user', 'sample-notes', fetch, { tier: 'private' }));
   const expectedRequests: Record<Operation, number> = {
     read: 3, save: 4, search_page: 2 + Math.min(PAGE_SIZE, fileCount),
     search_all: fileCount + 2 * Math.ceil(fileCount / PAGE_SIZE),

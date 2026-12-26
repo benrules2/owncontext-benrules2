@@ -1,6 +1,9 @@
 OwnContext
 Copyright 2026 clean99
 
+Modified by Ben Eagan in 2026 to add trust tiers, per-client grants and a read log.
+See PERSONAL-CONTEXT.md.
+
 Licensed under the Apache License, Version 2.0.
 See LICENSE for the terms governing the project code.
 

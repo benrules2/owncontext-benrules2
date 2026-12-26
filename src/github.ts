@@ -1,4 +1,5 @@
-import { validateRepositoryConfiguration, type OptionalTool, type RepositoryOptions } from './env';
+import { levelFor, parsePolicy, permits, POLICY_PATH, type AccessPolicy, type Level } from './access';
+import { validateRepositoryConfiguration, type OptionalTool, type RepositoryOptions, type Tier } from './env';
 import { MODULE_WRITE_PATHS, NOTE_ROOTS, PROTECTED_PATHS, READ_ONLY_FILES, READ_ROOTS } from './layout';
 
 export const MAX_FILE_BYTES = 200 * 1024;
@@ -52,16 +53,20 @@ type Fetch = typeof fetch;
 export class GitHubRepository {
   private branch?: string;
   private snapshot?: Tree;
+  /** Everything servable before the tier filter. Only the owner page and `isWithheld` may use it. */
+  private everything: { policy: AccessPolicy; paths: string[] } = { policy: parsePolicy(null), paths: [] };
   private content = new Map<string, string>();
   readonly base: string;
 
   readonly enabledTools: readonly OptionalTool[];
   private committer?: RepositoryOptions['committer'];
+  private tier: Tier;
 
   constructor(private token: string, owner: string, repo: string, private request: Fetch = (input, init) => fetch(input, init), options: RepositoryOptions = {}) {
     validateRepositoryConfiguration(token, owner, repo, options);
     this.enabledTools = Object.freeze([...(options.enabledTools ?? [])]);
     this.committer = options.committer ? { ...options.committer } : undefined;
+    this.tier = options.tier ?? 'open';
     this.base = `https://api.github.com/repos/${owner}/${repo}`;
   }
 
@@ -95,14 +100,54 @@ export class GitHubRepository {
     const branch = await this.privateBranch();
     const tree = await this.api<Tree>(`/git/trees/${encodeURIComponent(branch)}?recursive=1`);
     if (tree.truncated) throw new KnowledgeError(413, 'repository_tree_truncated');
-    this.snapshot = {
-      ...tree, tree: tree.tree.filter(entry => {
-        if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)
-          || entry.size > MAX_FILE_BYTES) return false;
-        try { validatePath(entry.path); return true; } catch { return false; }
-      }).sort((a, b) => a.path.localeCompare(b.path)),
-    };
+    const policy = await this.policy(tree);
+    const servable = tree.tree.filter(entry => {
+      if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode)
+        || entry.size > MAX_FILE_BYTES) return false;
+      try { validatePath(entry.path); return true; } catch { return false; }
+    }).sort((a, b) => a.path.localeCompare(b.path));
+    this.everything = { policy, paths: servable.map(entry => entry.path) };
+    this.snapshot = { ...tree, tree: servable.filter(entry => permits(this.tier, levelFor(policy, entry.path))) };
     return this.snapshot;
+  }
+
+  private async policy(tree: Tree): Promise<AccessPolicy> {
+    const entry = tree.tree.find(file => file.path === POLICY_PATH);
+    if (!entry) return parsePolicy(null);
+    if (entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode) || entry.size > MAX_FILE_BYTES)
+      throw new KnowledgeError(503, 'access_policy_invalid');
+    return parsePolicy(await this.blob(entry.sha));
+  }
+
+  /** True when a note exists but this caller's tier hides it. Never tell the client. */
+  async isWithheld(path: string): Promise<boolean> {
+    const visible = await this.tree();
+    return this.everything.paths.includes(path) && !visible.tree.some(entry => entry.path === path);
+  }
+
+  /** Every servable path with its level, for the owner only. */
+  async classified(): Promise<{ policy: AccessPolicy; files: { path: string; level: Level }[] }> {
+    await this.tree();
+    const { policy, paths } = this.everything;
+    return { policy, files: paths.map(path => ({ path, level: levelFor(policy, path) })) };
+  }
+
+  private async blob(sha: string): Promise<string> {
+    const cached = this.content.get(sha);
+    if (cached !== undefined) return cached;
+    const blob = await this.api<{ size: number; encoding: string; content: string }>(`/git/blobs/${sha}`);
+    if (blob.size > MAX_FILE_BYTES || blob.encoding !== 'base64')
+      throw new KnowledgeError(413, 'file_too_large_or_not_text');
+    let text: string;
+    try {
+      const raw = atob(blob.content.replace(/\s/g, ''));
+      if (raw.length > MAX_FILE_BYTES) throw new Error('size');
+      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(Uint8Array.from(raw, char => char.charCodeAt(0)));
+    } catch { throw new KnowledgeError(415, 'invalid_utf8'); }
+    if (text.includes('\0')) throw new KnowledgeError(415, 'binary_content');
+    if (this.content.size >= 40) this.content.delete(this.content.keys().next().value!);
+    this.content.set(sha, text);
+    return text;
   }
 
   async read(path: string, refresh = false): Promise<FileData | null> {
@@ -110,27 +155,15 @@ export class GitHubRepository {
     const tree = await this.tree(refresh);
     const entry = tree.tree.find(file => file.path === path);
     if (!entry) return null;
-    let text = this.content.get(entry.sha);
-    if (text === undefined) {
-      const blob = await this.api<{ size: number; encoding: string; content: string }>(`/git/blobs/${entry.sha}`);
-      if (blob.size > MAX_FILE_BYTES || blob.encoding !== 'base64')
-        throw new KnowledgeError(413, 'file_too_large_or_not_text');
-      try {
-        const raw = atob(blob.content.replace(/\s/g, ''));
-        if (raw.length > MAX_FILE_BYTES) throw new Error('size');
-        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(Uint8Array.from(raw, char => char.charCodeAt(0)));
-      } catch { throw new KnowledgeError(415, 'invalid_utf8'); }
-      if (text.includes('\0')) throw new KnowledgeError(415, 'binary_content');
-      if (this.content.size >= 40) this.content.delete(this.content.keys().next().value!);
-      this.content.set(entry.sha, text);
-    }
-    return { path, sha: entry.sha, text };
+    return { path, sha: entry.sha, text: await this.blob(entry.sha) };
   }
 
   async put(path: string, text: string, sha: string | undefined, message: string): Promise<WriteResult> {
     validatePath(path, 'write', this.enabledTools);
     if (bytes(text) > MAX_FILE_BYTES) throw new KnowledgeError(413, 'file_too_large');
     if (text.includes('\0')) throw new KnowledgeError(415, 'binary_content');
+    await this.tree();
+    if (!permits(this.tier, levelFor(this.everything.policy, path))) throw new KnowledgeError(403, 'path_not_granted');
     const branch = await this.privateBranch();
     const result = await this.api<{ content: { sha: string }; commit: { sha: string } }>(
       `/contents/${path.split('/').map(encodeURIComponent).join('/')}`,

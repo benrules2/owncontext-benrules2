@@ -3,6 +3,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { frontmatter } from '../src/notes';
+import { POLICY_PATH } from '../src/access';
 import { CONTEXT_CARDS, RULES_PATH } from '../src/layout';
 import { validDay } from '../src/time';
 import { RepositoryFixture } from './support/repository';
@@ -27,7 +28,7 @@ describe('synthetic knowledge template', () => {
     let links = 0;
     for (const path of files) {
       const text = readFileSync(path, 'utf8');
-      if (relative(root, path) !== RULES_PATH) {
+      if (![RULES_PATH, POLICY_PATH].includes(relative(root, path))) {
         const { metadata } = frontmatter(text);
         expect(typeof metadata.name).toBe('string');
         expect(typeof metadata.description).toBe('string');

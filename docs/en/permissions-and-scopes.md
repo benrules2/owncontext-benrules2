@@ -18,7 +18,9 @@ Setup does not create the OAuth App, issue the repository token, alter account p
 
 | Scope | Effect |
 | --- | --- |
-| `owncontext:read` | Required for all MCP calls; permits `get_context`, `search`, and `read` |
+| `owncontext:read` | Required for all MCP calls; permits `get_context`, `search`, and `read` on notes in the `open` tier |
+| `owncontext:read:personal` | Adds notes in the `personal` tier |
+| `owncontext:read:private` | Adds notes in the `private` tier |
 | `owncontext:write` | Additionally permits `remember`, `update_note`, and any enabled optional write tools |
 | `offline_access` | Allows the OAuth connection to refresh without another browser login while valid |
 
@@ -26,7 +28,7 @@ The consent page selects read access and offline access by default. Write access
 
 Access tokens have a one-hour lifetime; refresh tokens have configured 30-day lifetime and idle limits. Only the configured numeric GitHub ID and case-insensitive login are accepted at sign-in, token exchange, and MCP access. The upstream GitHub sign-in asks for an empty scope and rejects a returned nonempty scope, including an older excessive grant to the same app.
 
-OAuth write consent applies to subsequent allowed writes. There is no per-note consent screen or per-folder OAuth permission. A read-only MCP client can still read all server-allowed paths, including optional logs already stored there.
+OAuth write consent applies to subsequent allowed writes. There is no per-note consent screen. A client can read and write only paths within the [tier](../../PERSONAL-CONTEXT.md#trust-tiers) the owner granted it.
 
 ## File boundaries
 

@@ -244,7 +244,8 @@ describe('retrieval and time', () => {
     const fetched = fixture.requests.filter(request => request.url.includes('/git/blobs/')).map(request => request.url.split('/').pop());
     expect(fetched).not.toContain(fixture.files.get('AGENTS.md')!.sha);
     expect(fetched).not.toContain(fixture.files.get('topics/unrelated.md')!.sha);
-    expect(fetched).toHaveLength(3);
+    expect(fetched).toContain(fixture.files.get('access.yaml')!.sha);
+    expect(fetched).toHaveLength(4);
   });
 
 it('returns rules, profiles, descriptions and a real continuation cursor', async () => {

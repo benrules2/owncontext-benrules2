@@ -9,8 +9,12 @@ export class MemoryKv {
   }
   async put(key: string, value: string): Promise<void> { this.records.set(key, value); }
   async delete(key: string): Promise<void> { this.records.delete(key); }
-  async list(options: { prefix?: string } = {}) {
-    return { keys: [...this.records.keys()].filter(name => name.startsWith(options.prefix ?? '')).map(name => ({ name })), list_complete: true, cacheStatus: null };
+  /** Sorted by key and paged, as Workers KV does it. */
+  async list(options: { prefix?: string; limit?: number; cursor?: string } = {}) {
+    const names = [...this.records.keys()].filter(name => name.startsWith(options.prefix ?? '')).sort();
+    const start = Number(options.cursor ?? 0); const end = start + (options.limit ?? 1000);
+    const page = { keys: names.slice(start, end).map(name => ({ name })), cacheStatus: null };
+    return end < names.length ? { ...page, list_complete: false, cursor: String(end) } : { ...page, list_complete: true };
   }
 }
 

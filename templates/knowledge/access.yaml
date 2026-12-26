@@ -1,0 +1,21 @@
+# Who can read what. Only you can edit this file; no AI can see or change it.
+#
+# open      any AI you connect
+# personal  AIs you grant "personal" or "private"
+# private   AIs you grant "private"
+# sealed    no AI, ever
+#
+# Folders end with "/". The most specific rule wins: a file beats its folder.
+# Anything not listed gets the default. A mistake in this file blocks all reads.
+version: 1
+default: private
+tiers:
+  open:
+    - AGENTS.md
+    - me/preferences.md
+  personal:
+    - me/
+    - topics/
+  private:
+    - raw/
+  sealed: []
