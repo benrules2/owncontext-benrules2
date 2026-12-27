@@ -10,6 +10,7 @@
 | Local Wrangler login | Setup manages the selected Worker's configuration, deployment, secrets, and OAuth KV namespace in your Cloudflare account |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | Your GitHub OAuth App identifies the allowed user; the client ID is public configuration, the secret belongs in Worker secrets |
 | `OWNCONTEXT_GITHUB_TOKEN` | Fine-grained token, selected private repository only, Contents read/write and Metadata read; used by the Worker, never by MCP clients |
+| `GITHUB_APP_PRIVATE_KEY` | Replaces that token when a [GitHub App](../../PERSONAL-CONTEXT.md#with-an-install-button-instead-of-a-token) is used. Signs requests for one-hour tokens limited to the one repository. The key itself can reach every repository the app is installed on |
 | OwnContext OAuth tokens | Let a client call `/mcp` with the granted OwnContext scopes; these are not GitHub tokens |
 
 Setup does not create the OAuth App, issue the repository token, alter account permissions, or change repository visibility. Enter secrets in hidden prompts or inject them privately as environment variables. Setup sends them to Wrangler over stdin and excludes them from its generated JSON files. Keep deployment state and CLI logs private too.

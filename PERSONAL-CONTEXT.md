@@ -34,6 +34,25 @@ The server listens on `127.0.0.1` only. Connections and the read log are kept in
 Git ignores. Do not put a login wall such as Cloudflare Access in front of the whole address: AI services
 cannot get through it, and this server does its own sign-in.
 
+### With an Install button instead of a token
+
+A GitHub App replaces both the OAuth App and the token, so the notes' owner has no secret to copy or renew. That
+suits a server you run for someone else. Use it in place of steps 2 and 3:
+
+1. [Register a GitHub App](https://github.com/settings/apps/new). Add the same two callback URLs. Turn the webhook off,
+   and leave "Request user authorization (OAuth) during installation" and the setup URL empty.
+2. Give it one repository permission, Contents: read and write. (GitHub adds Metadata: read.)
+3. Under "Where can this GitHub App be installed?", choose "Any account" if the notes belong to someone else.
+   Strangers could then install it, which gives them nothing: each server serves one owner and one repository.
+4. Put its client ID and a new client secret in `.env`. Generate a private key, move the `.pem` file somewhere
+   private, `chmod 600` it, and set `GITHUB_APP_PRIVATE_KEY_FILE`. Leave `OWNCONTEXT_GITHUB_TOKEN` empty.
+5. The owner opens `/owner`, signs in and presses **Install on GitHub**, choosing only the notes repository.
+
+The server asks GitHub for tokens that last an hour, cover that one repository and are kept in memory. Uninstalling
+the app cuts it off. Edits appear in Git history as the app, not the owner. One app can serve several people: run a
+copy of the server for each and add their callback URLs (GitHub allows ten). Whoever holds the private key can reach
+every repository the app is installed on, so guard it. `npm run setup` for Cloudflare Workers still uses a token.
+
 ## Trust tiers
 
 `access.yaml` in the notes repository puts each note or folder in a tier. Start from

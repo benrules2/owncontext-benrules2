@@ -5,7 +5,10 @@ export interface Env {
   OAUTH_PROVIDER?: OAuthHelpers;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
-  OWNCONTEXT_GITHUB_TOKEN: string;
+  /** Repository access is either this token or an installed GitHub App. */
+  OWNCONTEXT_GITHUB_TOKEN?: string;
+  /** Private key of the GitHub App that GITHUB_CLIENT_ID belongs to. */
+  GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_OWNER: string;
   GITHUB_REPO: string;
   ALLOWED_GITHUB_LOGIN: string;
@@ -55,6 +58,12 @@ export interface RepositoryOptions {
   tier?: Tier;
 }
 
+/** Supplies tokens that expire. `reset` drops one that GitHub rejected. */
+export interface TokenSource { get(): Promise<string>; reset(token: string): void }
+
+export const isPrivateKey = (value: unknown): value is string =>
+  typeof value === 'string' && /^\s*-----BEGIN (RSA )?PRIVATE KEY-----[\sA-Za-z0-9+/=]+-----END (RSA )?PRIVATE KEY-----\s*$/.test(value);
+
 export class ConfigurationError extends Error {
   constructor(field: string, requirement: string) {
     super(`Invalid configuration: ${field} ${requirement}.`);
@@ -94,8 +103,8 @@ export function validateLocale(value: string): Locale {
   return value;
 }
 
-export function validateRepositoryConfiguration(token: string, owner: string, repo: string, options: RepositoryOptions = {}): void {
-  required(token, 'OWNCONTEXT_GITHUB_TOKEN');
+export function validateRepositoryConfiguration(token: string | TokenSource, owner: string, repo: string, options: RepositoryOptions = {}): void {
+  if (typeof token === 'string') required(token, 'OWNCONTEXT_GITHUB_TOKEN');
   githubLogin(owner, 'GITHUB_OWNER');
   required(repo, 'GITHUB_REPO');
   if (!/^[a-z\d_.-]{1,100}$/i.test(repo) || /^\.+$/.test(repo))
@@ -124,7 +133,11 @@ export function loadConfig(env: Env) {
   const committer = env.COMMITTER_NAME !== undefined || env.COMMITTER_EMAIL !== undefined
     ? { name: required(env.COMMITTER_NAME, 'COMMITTER_NAME'), email: required(env.COMMITTER_EMAIL, 'COMMITTER_EMAIL') } : undefined;
   const repository: RepositoryOptions = { enabledTools: [...new Set(tools)] as OptionalTool[], committer };
-  validateRepositoryConfiguration(env.OWNCONTEXT_GITHUB_TOKEN, env.GITHUB_OWNER, env.GITHUB_REPO, repository);
+  if (env.GITHUB_APP_PRIVATE_KEY !== undefined) {
+    if (!isPrivateKey(env.GITHUB_APP_PRIVATE_KEY)) throw new ConfigurationError('GITHUB_APP_PRIVATE_KEY', 'must be the whole .pem file from GitHub');
+    if (env.OWNCONTEXT_GITHUB_TOKEN !== undefined) throw new ConfigurationError('OWNCONTEXT_GITHUB_TOKEN', 'must be removed when GITHUB_APP_PRIVATE_KEY is set');
+  }
+  validateRepositoryConfiguration(env.GITHUB_APP_PRIVATE_KEY === undefined ? env.OWNCONTEXT_GITHUB_TOKEN ?? '' : 'app', env.GITHUB_OWNER, env.GITHUB_REPO, repository);
   return { login, id, repository, timeZone: validateTimeZone(env.TIMEZONE ?? 'UTC'), locale: validateLocale(env.LOCALE ?? 'en') };
 }
 

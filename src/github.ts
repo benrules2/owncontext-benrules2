@@ -1,5 +1,5 @@
 import { levelFor, parsePolicy, permits, POLICY_PATH, type AccessPolicy, type Level } from './access';
-import { validateRepositoryConfiguration, type OptionalTool, type RepositoryOptions, type Tier } from './env';
+import { validateRepositoryConfiguration, type OptionalTool, type RepositoryOptions, type Tier, type TokenSource } from './env';
 import { MODULE_WRITE_PATHS, NOTE_ROOTS, PROTECTED_PATHS, READ_ONLY_FILES, READ_ROOTS } from './layout';
 
 export const MAX_FILE_BYTES = 200 * 1024;
@@ -62,8 +62,8 @@ export class GitHubRepository {
   private committer?: RepositoryOptions['committer'];
   private tier: Tier;
 
-  constructor(private token: string, owner: string, repo: string, private request: Fetch = (input, init) => fetch(input, init), options: RepositoryOptions = {}) {
-    validateRepositoryConfiguration(token, owner, repo, options);
+  constructor(private credential: string | TokenSource, owner: string, repo: string, private request: Fetch = (input, init) => fetch(input, init), options: RepositoryOptions = {}) {
+    validateRepositoryConfiguration(credential, owner, repo, options);
     this.enabledTools = Object.freeze([...(options.enabledTools ?? [])]);
     this.committer = options.committer ? { ...options.committer } : undefined;
     this.tier = options.tier ?? 'open';
@@ -71,20 +71,28 @@ export class GitHubRepository {
   }
 
   private async api<T>(suffix: string, init: RequestInit = {}): Promise<T> {
-    if (!this.token) throw new KnowledgeError(503, 'repository_token_missing');
-    let response: Response;
+    const token = typeof this.credential === 'string' ? this.credential : await this.credential.get();
+    let response = await this.send(token, suffix, init);
+    // An app's token stops working early when the owner uninstalls the app or changes its repositories. Try once with a new one.
+    if (typeof this.credential !== 'string' && (response.status === 401 || (response.status === 404 && !suffix))) {
+      this.credential.reset(token);
+      response = await this.send(await this.credential.get(), suffix, init);
+    }
+    if (!response.ok) throw new KnowledgeError(response.status, 'github_request_failed');
+    return response.json() as Promise<T>;
+  }
+
+  private async send(token: string, suffix: string, init: RequestInit): Promise<Response> {
     try {
-      response = await this.request(this.base + suffix, {
+      return await this.request(this.base + suffix, {
         ...init, redirect: 'manual', signal: AbortSignal.timeout(15_000),
         headers: {
-          'Authorization': `Bearer ${this.token}`, 'Accept': 'application/vnd.github+json',
+          'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json',
           'X-GitHub-Api-Version': '2026-03-10', 'User-Agent': 'owncontext',
           'Content-Type': 'application/json',
         },
       });
     } catch { throw new KnowledgeError(502, 'github_unavailable'); }
-    if (!response.ok) throw new KnowledgeError(response.status, 'github_request_failed');
-    return response.json() as Promise<T>;
   }
 
   private async privateBranch(): Promise<string> {

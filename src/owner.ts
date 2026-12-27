@@ -2,9 +2,10 @@ import { classifiedSummary, ownerPage, signInPage } from './owner-page';
 import { UpstreamError, authorizeUrl, githubIdentity, limitRequestBody, localError } from './auth';
 import { ConfigurationError, isAllowedIdentity, loadConfig, tierFor, WRITE_SCOPE, type AuthProps, type Env } from './env';
 import { GitHubRepository, KnowledgeError } from './github';
+import { gitHubApp, repositoryCredential } from './github-app';
 import { recent } from './read-log';
 
-/** Must be registered in the GitHub OAuth App next to /callback: GitHub matches callback URLs exactly. */
+/** Must be registered in the GitHub app next to /callback: GitHub matches callback URLs exactly. */
 const CALLBACK = '/callback/owner';
 const LOGIN_COOKIE = '__Host-owncontext-login';
 const SESSION_COOKIE = '__Host-owncontext-owner';
@@ -98,12 +99,16 @@ async function connections(env: Env, userId: string) {
 
 async function dashboard(request: Request, env: Env, session: Session): Promise<Response> {
   const config = loadConfig(env);
-  const repository = new GitHubRepository(env.OWNCONTEXT_GITHUB_TOKEN, env.GITHUB_OWNER, env.GITHUB_REPO, undefined, config.repository);
+  const repository = new GitHubRepository(repositoryCredential(env), env.GITHUB_OWNER, env.GITHUB_REPO, undefined, config.repository);
   const [grants, log, notes] = await Promise.all([
     connections(env, session.githubId),
     recent(env.OAUTH_KV, 50, new URL(request.url).searchParams.get('before') ?? undefined),
     // The page must still work for disconnecting an AI when the notes or their policy cannot be loaded.
-    repository.classified().then(classifiedSummary, error => ({ error: error instanceof KnowledgeError ? error.code : 'internal_error' })),
+    repository.classified().then(classifiedSummary, async error => {
+      const code = error instanceof KnowledgeError ? error.code : 'internal_error';
+      const installUrl = code === 'github_app_not_installed' ? await gitHubApp(env)?.installUrl().catch(() => undefined) : undefined;
+      return { error: code, installUrl };
+    }),
   ]);
   return page(ownerPage({ connections: grants, log, notes, timeZone: config.timeZone }));
 }

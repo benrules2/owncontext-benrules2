@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { READ_SCOPE, WRITE_SCOPE, loadConfig, tierFor, type Env } from './env';
 import { GitHubRepository, KnowledgeError } from './github';
+import { repositoryCredential } from './github-app';
 import { KnowledgeService, MEMORY_GUIDANCE } from './knowledge';
 import { record, type Caller, type ReadLogEntry } from './read-log';
 
@@ -32,7 +33,7 @@ export function createServer(env: Env, grantedScopes: readonly string[] = [], cl
   const scopes = new Set(grantedScopes);
   const tier = tierFor(grantedScopes);
   let knowledge: KnowledgeService | undefined;
-  const service = () => knowledge ??= new KnowledgeService(new GitHubRepository(env.OWNCONTEXT_GITHUB_TOKEN,
+  const service = () => knowledge ??= new KnowledgeService(new GitHubRepository(repositoryCredential(env),
     env.GITHUB_OWNER, env.GITHUB_REPO, undefined, { ...config.repository, tier }), config);
   const server = new McpServer({ name: 'owncontext', version: '0.1.0' }, { instructions: MEMORY_GUIDANCE });
 

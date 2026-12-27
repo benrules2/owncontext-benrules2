@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { ConfigurationError, loadConfig, type Env } from '../env';
 import { serveWorker } from './http';
@@ -12,6 +12,16 @@ export function publicOrigin(value: string | undefined): string {
   return url.origin;
 }
 
+/** Like SSH, refuse a key that other accounts on this machine could read. */
+function privateKey(file: string | undefined): string | undefined {
+  if (!file) return undefined;
+  let mode: number, key: string;
+  try { mode = statSync(file).mode; key = readFileSync(file, 'utf8'); }
+  catch { throw new ConfigurationError('GITHUB_APP_PRIVATE_KEY_FILE', 'must be a readable file'); }
+  if (mode & 0o077) throw new ConfigurationError('GITHUB_APP_PRIVATE_KEY_FILE', 'must be readable only by you (chmod 600)');
+  return key;
+}
+
 export async function startServer(settings: Record<string, string | undefined>, dataDirectory: string) {
   const origin = publicOrigin(settings.PUBLIC_ORIGIN);
   const port = Number(settings.PORT || 8788);
@@ -22,7 +32,8 @@ export async function startServer(settings: Record<string, string | undefined>, 
   chmodSync(file, 0o600);
   const text = (name: string) => settings[name] || undefined;
   const env = { OAUTH_KV: kv, GITHUB_CLIENT_ID: text('GITHUB_CLIENT_ID'), GITHUB_CLIENT_SECRET: text('GITHUB_CLIENT_SECRET'),
-    OWNCONTEXT_GITHUB_TOKEN: text('OWNCONTEXT_GITHUB_TOKEN'), GITHUB_OWNER: text('GITHUB_OWNER'), GITHUB_REPO: text('GITHUB_REPO'),
+    OWNCONTEXT_GITHUB_TOKEN: text('OWNCONTEXT_GITHUB_TOKEN'),
+    GITHUB_APP_PRIVATE_KEY: privateKey(text('GITHUB_APP_PRIVATE_KEY_FILE')), GITHUB_OWNER: text('GITHUB_OWNER'), GITHUB_REPO: text('GITHUB_REPO'),
     ALLOWED_GITHUB_LOGIN: text('ALLOWED_GITHUB_LOGIN'), ALLOWED_GITHUB_ID: text('ALLOWED_GITHUB_ID'),
     TIMEZONE: text('TIMEZONE'), LOCALE: text('LOCALE'), ENABLED_TOOLS: text('ENABLED_TOOLS') } as unknown as Env;
   try {

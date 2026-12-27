@@ -9,7 +9,7 @@ interface NotesSummary { counts: Record<Level, number>; visible: Record<Tier, nu
 interface OwnerView {
   connections: Connection[];
   log: { entries: ReadLogEntry[]; cursor?: string };
-  notes: NotesSummary | { error: string };
+  notes: NotesSummary | { error: string; installUrl?: string };
   timeZone: string;
 }
 
@@ -53,6 +53,9 @@ function outcome(entry: ReadLogEntry): string {
 }
 
 function notesSection(notes: OwnerView['notes']): string {
+  if ('error' in notes && notes.error === 'github_app_not_installed')
+    return `<p class="warn">This server has no access to your notes repository yet, so no AI can read anything. Install its GitHub app, choose “Only select repositories” and pick your notes repository.</p>${
+      notes.installUrl ? `<p><a class="button" href="${escapeHtml(notes.installUrl)}">Install on GitHub</a></p>` : ''}`;
   if ('error' in notes) return `<p class="warn">${notes.error === 'access_policy_invalid'
     ? `<code>${POLICY_PATH}</code> has a mistake in it, so no AI can read anything until you fix it.`
     : `Your notes could not be loaded (${escapeHtml(notes.error)}).`}</p>`;
