@@ -52,7 +52,9 @@ export class GitHubApp implements TokenSource {
       });
     } catch { throw new KnowledgeError(502, 'github_unavailable'); }
     if (response.status === 401) throw new KnowledgeError(503, 'github_app_key_rejected');
-    if (response.status === 404) throw new KnowledgeError(503, 'github_app_not_installed');
+    if (response.status === 404)
+      // GitHub also answers 404 when it does not know the client ID, which `/app` tells apart.
+      throw new KnowledgeError(503, path === '/app' ? 'github_app_unknown' : 'github_app_not_installed');
     if (response.status === 422) throw new KnowledgeError(503, 'github_app_permission_missing');
     if (!response.ok) throw new KnowledgeError(502, 'github_app_request_failed');
     return response.json() as Promise<Record<string, unknown>>;

@@ -106,8 +106,11 @@ async function dashboard(request: Request, env: Env, session: Session): Promise<
     // The page must still work for disconnecting an AI when the notes or their policy cannot be loaded.
     repository.classified().then(classifiedSummary, async error => {
       const code = error instanceof KnowledgeError ? error.code : 'internal_error';
-      const installUrl = code === 'github_app_not_installed' ? await gitHubApp(env)?.installUrl().catch(() => undefined) : undefined;
-      return { error: code, installUrl };
+      const app = code === 'github_app_not_installed' ? gitHubApp(env) : null;
+      if (!app) return { error: code };
+      // Without an install address the app's own settings are wrong, so report that instead.
+      return app.installUrl().then(installUrl => ({ error: code, installUrl }),
+        failure => ({ error: failure instanceof KnowledgeError ? failure.code : 'internal_error' }));
     }),
   ]);
   return page(ownerPage({ connections: grants, log, notes, timeZone: config.timeZone }));

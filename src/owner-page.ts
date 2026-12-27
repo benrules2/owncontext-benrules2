@@ -58,6 +58,7 @@ function notesSection(notes: OwnerView['notes']): string {
       notes.installUrl ? `<p><a class="button" href="${escapeHtml(notes.installUrl)}">Install on GitHub</a></p>` : ''}`;
   if ('error' in notes) return `<p class="warn">${notes.error === 'access_policy_invalid'
     ? `<code>${POLICY_PATH}</code> has a mistake in it, so no AI can read anything until you fix it.`
+    : notes.error === 'github_app_unknown' ? 'GitHub does not recognise this server\'s app. Check its <code>GITHUB_CLIENT_ID</code>.'
     : `Your notes could not be loaded (${escapeHtml(notes.error)}).`}</p>`;
   const warnings = [
     ...(notes.hasRules ? [] : [`<p class="warn">You have no <code>${POLICY_PATH}</code> rules yet, so only an AI with the private tier can read anything.</p>`]),

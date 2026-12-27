@@ -134,11 +134,11 @@ describe('choosing how to reach the repository', () => {
   it('goes from the Install button to a working AI connection without a restart', async () => {
     const f = httpFixture({ OWNCONTEXT_GITHUB_TOKEN: undefined, GITHUB_APP_PRIVATE_KEY: pkcs8 });
     const usual = f.upstream.getMockImplementation()!;
-    let installed = false;
+    let installed = false, known = false;
     const tokens = new Set<string | null>();
     f.upstream.mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/app')) return Response.json({ html_url: 'https://github.com/apps/sample-notes' });
+      if (url.endsWith('/app')) return known ? Response.json({ html_url: 'https://github.com/apps/sample-notes' }) : new Response('', { status: 404 });
       if (url.endsWith('/installation')) return installed ? Response.json({ id: 42 }) : new Response('', { status: 404 });
       if (url.endsWith('/access_tokens')) return Response.json({ token: 'short', expires_at: new Date(Date.now() + 3600_000).toISOString() });
       if (url.includes('/repos/')) tokens.add(new Headers(init?.headers).get('Authorization'));
@@ -148,6 +148,8 @@ describe('choosing how to reach the repository', () => {
     const state = new URL(login.headers.get('Location')!).searchParams.get('state');
     const back = await f.send(new Request(`${ORIGIN}/callback/owner?code=x&state=${state}`, { headers: { Cookie: cookie(login) } }));
     const page = async () => (await f.send(new Request(`${ORIGIN}/owner`, { headers: { Cookie: cookie(back) } }))).text();
+    expect(await page()).toContain('Check its <code>GITHUB_CLIENT_ID</code>');
+    known = true;
     expect(await page()).toContain('https://github.com/apps/sample-notes/installations/new');
     const { access_token } = await f.connect({ fields: { tier: 'private' } });
     expect((await f.call(access_token, 'read', { path: 'me/profile.md' })).data).toMatchObject({ status: 503, error: 'github_app_not_installed' });
